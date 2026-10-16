@@ -4,7 +4,7 @@ CREATE DATABASE plataforma_jogos;
 
 ```
 Junção
-```postgresql
+```sql
 
 CREATE TABLE publicadora (
     id_publicadora INT PRIMARY KEY NOT NULL,
