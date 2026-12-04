@@ -24,6 +24,8 @@ CREATE DATABASE plataforma_jogos;
 
 Na pasta `PlataformaDeJogos`, force UTF-8 no cliente e execute os scripts na ordem indicada a partir da raiz do projeto:
 
+Nota : Recomendado executar o 08 depois de ja ter utilizado o app para ver-lo sem entradas inicialmente
+
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 psql -U postgres -d plataforma_jogos -f database\01_schema.sql
@@ -31,6 +33,7 @@ psql -U postgres -d plataforma_jogos -f database\02_seed.sql
 psql -U postgres -d plataforma_jogos -f database\03_routines.sql
 psql -U postgres -d plataforma_jogos -f database\04_views.sql
 psql -U postgres -d plataforma_jogos -f database\07_corrigir_codificacao.sql
+
 psql -U postgres -d plataforma_jogos -f database\08_jogos_populares_24.sql
 ```
 
