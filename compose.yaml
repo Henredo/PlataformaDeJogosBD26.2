@@ -10,9 +10,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
-      - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
       - ./database/03_routines.sql:/docker-entrypoint-initdb.d/03_routines.sql:ro
-      - ./database/08_jogos_populares_24.sql:/docker-entrypoint-initdb.d/04_jogos_populares_24.sql:ro
       - ./database/04_views.sql:/docker-entrypoint-initdb.d/05_views.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
