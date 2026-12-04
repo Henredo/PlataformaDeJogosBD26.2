@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Catálogo digital de jogos com busca e gerenciamento.">
+  <title>Checkpoint | Catálogo de jogos</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Checkpoint, início"><span class="brand-mark">C</span> checkpoint</a>
+    <span class="status"><i id="status-dot"></i><span id="status-text">Conectando...</span></span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">CATÁLOGO DIGITAL</p>
+      <h1>Seu próximo jogo<br><span>começa aqui.</span></h1>
+      <p class="hero-copy">Explore lançamentos, descubra estúdios e organize sua coleção.</p>
+      <div class="stats" aria-live="polite">
+        <div><strong id="total-games">—</strong><span>jogos no catálogo</span></div>
+        <div><strong id="average-price">—</strong><span>preço médio</span></div>
+        <div><strong id="total-publishers">—</strong><span>publicadoras</span></div>
+      </div>
+    </section>
+
+    <section class="catalog" aria-labelledby="catalog-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">DESCUBRA</p><h2 id="catalog-title">Catálogo</h2></div>
+        <button class="button button-primary" id="new-game" type="button">＋ Cadastrar jogo</button>
+      </div>
+      <div class="filters">
+        <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Buscar por título..." autocomplete="off"></label>
+        <label class="filter-label" for="category-filter">Categoria</label>
+        <select id="category-filter"><option value="">Todas as categorias</option></select>
+      </div>
+      <p id="feedback" class="feedback" role="status"></p>
+      <div id="game-list" class="game-grid" aria-live="polite"></div>
+      <p id="empty-state" class="empty-state" hidden>Nenhum jogo encontrado. Tente outra busca.</p>
+    </section>
+  </main>
+
+  <dialog id="game-dialog" aria-labelledby="dialog-title">
+    <form id="game-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">GERENCIAR CATÁLOGO</p><h2 id="dialog-title">Cadastrar jogo</h2></div>
+        <button class="icon-button" id="close-dialog" type="button" aria-label="Fechar">×</button>
+      </div>
+      <input id="game-id" type="hidden">
+      <div class="form-grid">
+        <label class="wide">Título <span>*</span><input id="title" name="titulo" maxlength="150" required></label>
+        <label>Preço (R$) <span>*</span><input id="price" name="preco" type="number" min="0" step="0.01" required></label>
+        <label>Lançamento <span>*</span><input id="release-date" name="data_lancamento" type="date" required></label>
+        <label>Publicadora <span>*</span><select id="publisher" name="id_publicadora" required></select></label>
+        <label>Franquia<select id="franchise" name="id_franquia"><option value="">Jogo independente</option></select></label>
+        <label>Classificação<input id="rating" name="classificacao" maxlength="10" placeholder="Ex.: 12"></label>
+        <label>Categorias<select id="categories" name="categorias" multiple size="4"></select><small>Use Ctrl/Cmd para selecionar várias.</small></label>
+        <label>Desenvolvedoras<select id="developers" name="desenvolvedoras" multiple size="4"></select><small>Use Ctrl/Cmd para selecionar várias.</small></label>
+        <label class="wide">Descrição<textarea id="description" name="descricao" rows="3"></textarea></label>
+      </div>
+      <p id="form-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button button-secondary" id="cancel-dialog" type="button">Cancelar</button><button class="button button-primary" type="submit">Salvar jogo</button></div>
+    </form>
+  </dialog>
+  <footer><span>CHECKPOINT</span><span>Catálogo de jogos · Projeto acadêmico</span></footer>
+</body>
+</html>
