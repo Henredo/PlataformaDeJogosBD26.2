@@ -1,3 +1,4 @@
+SET client_encoding TO 'UTF8';
 -- Esquema base da Plataforma de Jogos. Execute em PostgreSQL 12+.
 SET search_path TO public;
 

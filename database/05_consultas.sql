@@ -1,3 +1,4 @@
+SET client_encoding TO 'UTF8';
 -- Exemplos de consultas do catálogo (PostgreSQL).
 SET search_path TO public;
 

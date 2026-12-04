@@ -1,3 +1,4 @@
+SET client_encoding TO 'UTF8';
 -- Dados demonstrativos; podem ser executados mais de uma vez.
 SET search_path TO public;
 

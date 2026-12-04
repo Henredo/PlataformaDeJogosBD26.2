@@ -1,3 +1,4 @@
+SET client_encoding TO 'UTF8';
 SET search_path TO public;
 
 CREATE OR REPLACE VIEW vw_catalogo_jogos AS

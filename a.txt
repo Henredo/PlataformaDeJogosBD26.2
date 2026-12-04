@@ -1,0 +1,4 @@
+psql -U postgres -d plataforma_jogos -f database/01_schema.sql
+psql -U postgres -d plataforma_jogos -f database/02_seed.sql
+psql -U postgres -d plataforma_jogos -f database/03_routines.sql
+psql -U postgres -d plataforma_jogos -f database/04_views.sql

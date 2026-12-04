@@ -114,9 +114,396 @@ def validar_jogo(dados: dict) -> tuple:
     )
 
 
+def validar_texto_entidade(valor, campo: str, limite: int, obrigatorio: bool = False):
+    if valor is None:
+        if obrigatorio:
+            raise ValueError(f"Informe {campo}.")
+        return None
+    if not isinstance(valor, str):
+        raise ValueError(f"{campo.capitalize()} deve ser texto.")
+    texto = valor.strip()
+    if obrigatorio and not texto:
+        raise ValueError(f"Informe {campo}.")
+    if len(texto) > limite:
+        raise ValueError(f"{campo.capitalize()} deve ter até {limite} caracteres.")
+    return texto or None
+
+
+def validar_entidade(tipo: str, dados: dict) -> tuple[str, tuple, str]:
+    limites_nome = {
+        "publishers": 100,
+        "franchises": 150,
+        "developers": 100,
+        "categories": 40,
+    }
+    if tipo not in limites_nome:
+        raise ValueError("Tipo de cadastro inválido.")
+    nome = validar_texto_entidade(
+        dados.get("nome"), "um nome", limites_nome[tipo], obrigatorio=True
+    )
+    if tipo == "publishers":
+        pais = validar_texto_entidade(dados.get("pais"), "o país", 50)
+        site = validar_texto_entidade(dados.get("site"), "o site", 150)
+        return (
+            "INSERT INTO publicadora (nome, pais, site) VALUES (?, ?, ?) RETURNING id_publicadora",
+            (nome, pais, site),
+            "Publicadora",
+        )
+    if tipo == "franchises":
+        return (
+            "INSERT INTO franquia (nome) VALUES (?) RETURNING id_franquia",
+            (nome,),
+            "Franquia",
+        )
+    if tipo == "developers":
+        pais = validar_texto_entidade(dados.get("pais"), "o país", 50)
+        site = validar_texto_entidade(dados.get("site"), "o site", 150)
+        return (
+            "INSERT INTO desenvolvedora (nome, pais, site) VALUES (?, ?, ?) RETURNING id_desenvolvedora",
+            (nome, pais, site),
+            "Desenvolvedora",
+        )
+    if tipo == "categories":
+        descricao = validar_texto_entidade(dados.get("descricao"), "a descrição", 2000)
+        return (
+            "INSERT INTO categoria (nome_categoria, descricao) VALUES (?, ?) RETURNING id_categoria",
+            (nome, descricao),
+            "Categoria",
+        )
+    raise ValueError("Tipo de cadastro inválido.")
+
+
+def consulta_avancada(tipo: str, valor: str = "") -> tuple[str, tuple]:
+    consultas = {
+        "distinct-currencies": (
+            "SELECT DISTINCT moeda FROM preco_regional ORDER BY moeda", (),
+        ),
+        "games-without-category": (
+            """
+            SELECT j.id_jogo, j.titulo
+            FROM jogo j
+            WHERE NOT EXISTS (
+                SELECT 1 FROM jogo_categoria jc WHERE jc.id_jogo = j.id_jogo
+            )
+            ORDER BY j.titulo
+            """, (),
+        ),
+        "above-average": (
+            """
+            SELECT id_jogo, titulo, preco
+            FROM jogo
+            WHERE preco > (SELECT AVG(preco) FROM jogo)
+            ORDER BY preco DESC
+            """, (),
+        ),
+        "join-inner": (
+            """
+            SELECT j.titulo, p.nome AS publicadora
+            FROM jogo j INNER JOIN publicadora p USING (id_publicadora)
+            ORDER BY j.titulo
+            """, (),
+        ),
+        "join-left": (
+            """
+            SELECT j.titulo, f.nome AS franquia
+            FROM jogo j LEFT JOIN franquia f USING (id_franquia)
+            ORDER BY j.titulo
+            """, (),
+        ),
+        "join-right": (
+            """
+            SELECT j.titulo, p.nome AS publicadora
+            FROM jogo j RIGHT OUTER JOIN publicadora p USING (id_publicadora)
+            ORDER BY p.nome, j.titulo
+            """, (),
+        ),
+        "join-full": (
+            """
+            SELECT j.titulo, p.nome AS publicadora
+            FROM jogo j FULL OUTER JOIN publicadora p USING (id_publicadora)
+            ORDER BY p.nome, j.titulo
+            """, (),
+        ),
+        "join-natural": (
+            """
+            SELECT titulo, nome_categoria
+            FROM jogo NATURAL JOIN jogo_categoria
+            JOIN categoria USING (id_categoria)
+            ORDER BY titulo, nome_categoria
+            """, (),
+        ),
+        "join-cross": (
+            """
+            SELECT p.nome AS publicadora, c.nome_categoria AS categoria
+            FROM publicadora p CROSS JOIN categoria c
+            ORDER BY p.nome, c.nome_categoria
+            """, (),
+        ),
+        "set-union": (
+            "SELECT nome FROM publicadora UNION SELECT nome FROM desenvolvedora ORDER BY nome", (),
+        ),
+        "set-union-all": (
+            "SELECT nome FROM publicadora UNION ALL SELECT nome FROM desenvolvedora ORDER BY nome", (),
+        ),
+        "set-intersect": (
+            "SELECT nome FROM publicadora INTERSECT SELECT nome FROM desenvolvedora ORDER BY nome", (),
+        ),
+        "set-except": (
+            "SELECT nome FROM publicadora EXCEPT SELECT nome FROM desenvolvedora ORDER BY nome", (),
+        ),
+        "stats-categories": (
+            """
+            SELECT nome_categoria, quantidade_jogos, preco_medio
+            FROM vw_resumo_categorias
+            WHERE quantidade_jogos > 0
+            ORDER BY quantidade_jogos DESC, nome_categoria
+            """, (),
+        ),
+        "stats-currencies": (
+            """
+            SELECT moeda, COUNT(*) AS ofertas, ROUND(AVG(preco), 2) AS media,
+                   MIN(preco) AS menor_preco, MAX(preco) AS maior_preco,
+                   SUM(preco) AS soma_precos
+            FROM preco_regional
+            GROUP BY moeda
+            HAVING COUNT(*) > 0
+            ORDER BY moeda
+            """, (),
+        ),
+        "stats-rollup": (
+            """
+            SELECT CASE WHEN GROUPING(moeda) = 1 THEN 'TODAS' ELSE moeda END AS moeda,
+                   CASE WHEN GROUPING(pais) = 1 THEN 'TODOS' ELSE pais END AS pais,
+                   COUNT(*) AS ofertas, SUM(preco) AS total_precos
+            FROM preco_regional
+            GROUP BY ROLLUP (moeda, pais)
+            ORDER BY GROUPING(moeda), moeda, GROUPING(pais), pais
+            """, (),
+        ),
+        "stats-cube": (
+            """
+            SELECT CASE WHEN GROUPING(moeda) = 1 THEN 'TODAS' ELSE moeda END AS moeda,
+                   CASE WHEN GROUPING(pais) = 1 THEN 'TODOS' ELSE pais END AS pais,
+                   COUNT(*) AS ofertas, SUM(preco) AS total_precos
+            FROM preco_regional
+            GROUP BY CUBE (moeda, pais)
+            ORDER BY GROUPING(moeda), moeda, GROUPING(pais), pais
+            """, (),
+        ),
+        "case-prices": (
+            """
+            SELECT titulo, preco,
+                   CASE WHEN preco = 0 THEN 'Gratuito'
+                        WHEN preco < 50 THEN 'Econômico'
+                        WHEN preco < 150 THEN 'Intermediário'
+                        ELSE 'Premium' END AS faixa_preco
+            FROM jogo
+            ORDER BY preco, titulo
+            """, (),
+        ),
+        "cte-publishers": (
+            """
+            WITH resumo AS (
+                SELECT id_publicadora, COUNT(*) AS quantidade_jogos,
+                       ROUND(AVG(preco), 2) AS preco_medio
+                FROM jogo
+                GROUP BY id_publicadora
+            )
+            SELECT p.nome AS publicadora, COALESCE(r.quantidade_jogos, 0) AS quantidade_jogos,
+                   COALESCE(r.preco_medio, 0) AS preco_medio
+            FROM publicadora p LEFT JOIN resumo r USING (id_publicadora)
+            ORDER BY quantidade_jogos DESC, p.nome
+            """, (),
+        ),
+        "window-prices": (
+            """
+            SELECT j.titulo, pr.pais, pr.moeda, pr.preco,
+                   ROUND(AVG(pr.preco) OVER (PARTITION BY pr.moeda), 2) AS media_moeda,
+                   RANK() OVER (PARTITION BY pr.moeda ORDER BY pr.preco) AS ranking
+            FROM preco_regional pr JOIN jogo j USING (id_jogo)
+            ORDER BY pr.moeda, ranking, j.titulo
+            """, (),
+        ),
+        "recursive-years": (
+            """
+            WITH RECURSIVE anos(ano) AS (
+                SELECT MIN(EXTRACT(YEAR FROM data_lancamento)::INTEGER) FROM jogo
+                UNION ALL
+                SELECT ano + 1 FROM anos
+                WHERE ano < (SELECT MAX(EXTRACT(YEAR FROM data_lancamento)::INTEGER) FROM jogo)
+            )
+            SELECT anos.ano, COUNT(j.id_jogo) AS jogos_lancados
+            FROM anos
+            LEFT JOIN jogo j ON EXTRACT(YEAR FROM j.data_lancamento)::INTEGER = anos.ano
+            GROUP BY anos.ano
+            ORDER BY anos.ano
+            """, (),
+        ),
+        "view-catalog": ("SELECT * FROM vw_catalogo_jogos ORDER BY titulo", ()),
+        "view-regional": ("SELECT * FROM vw_precos_regionais ORDER BY titulo, pais", ()),
+        "view-categories": ("SELECT * FROM vw_resumo_categorias ORDER BY quantidade_jogos DESC", ()),
+        "materialized-catalog": ("SELECT * FROM mv_estatisticas_catalogo", ()),
+        "materialized-categories": ("SELECT * FROM mv_jogos_por_categoria ORDER BY quantidade_jogos DESC", ()),
+        "audit-log": (
+            """
+            SELECT id_jogo, titulo, operacao, realizado_em, usuario_banco
+            FROM auditoria_jogos
+            ORDER BY realizado_em DESC
+            """, (),
+        ),
+        "metadata-indexes": (
+            """
+            SELECT tablename AS tabela, indexname AS indice, indexdef AS definicao
+            FROM pg_indexes
+            WHERE schemaname = 'public'
+              AND tablename IN ('jogo', 'preco_regional', 'jogo_categoria', 'jogo_desenvolvedora')
+            ORDER BY tablename, indexname
+            """, (),
+        ),
+    }
+
+    if tipo == "search":
+        return (
+            """
+            SELECT id_jogo, titulo, preco, data_lancamento, publicadora
+            FROM vw_catalogo_jogos
+            WHERE titulo ILIKE ?
+            ORDER BY titulo
+            """, (f"%{valor.strip()}%",),
+        )
+    if tipo == "price-range":
+        try:
+            faixa = [Decimal(parte.strip()) for parte in valor.split(",")]
+        except (InvalidOperation, ValueError) as erro:
+            raise ValueError("Informe a faixa como preço mínimo,preço máximo (ex.: 10,100).") from erro
+        if (len(faixa) != 2 or any(not item.is_finite() or item < 0 for item in faixa)
+                or faixa[0] > faixa[1]):
+            raise ValueError("A faixa de preço é inválida; informe mínimo e máximo não negativos.")
+        return (
+            "SELECT id_jogo, titulo, preco FROM jogo WHERE preco BETWEEN ? AND ? ORDER BY preco, titulo",
+            tuple(faixa),
+        )
+    if tipo in {"games-with-regional-price", "some-regional", "all-regional"}:
+        moeda = valor.strip().upper()
+        if len(moeda) != 3 or not moeda.isalpha():
+            raise ValueError("Informe uma moeda ISO de três letras, por exemplo BRL.")
+        if tipo == "games-with-regional-price":
+            return (
+                """
+                SELECT j.titulo, j.preco
+                FROM jogo j
+                WHERE EXISTS (
+                    SELECT 1 FROM preco_regional pr
+                    WHERE pr.id_jogo = j.id_jogo AND pr.moeda = ?
+                )
+                ORDER BY j.titulo
+                """, (moeda,),
+            )
+        operador = "> SOME" if tipo == "some-regional" else ">= ALL"
+        return (
+            f"""
+            SELECT titulo, preco
+            FROM jogo
+            WHERE preco {operador} (
+                SELECT preco FROM preco_regional WHERE moeda = ?
+            )
+            ORDER BY preco DESC
+            """, (moeda,),
+        )
+    if tipo == "function-search":
+        return ("SELECT * FROM fn_listar_jogos(NULLIF(?, ''), NULL)", (valor.strip(),))
+    if tipo == "function-publisher-count":
+        publisher_id = inteiro_positivo(valor, "ID da publicadora")
+        return ("SELECT fn_contar_jogos_publicadora(?) AS quantidade_jogos", (publisher_id,))
+    if tipo not in consultas:
+        raise ValueError("Tipo de consulta avançada inválido.")
+    return consultas[tipo]
+
+
+TABELAS_CONSULTA = {
+    "jogo": "Jogos",
+    "publicadora": "Publicadoras",
+    "franquia": "Franquias",
+    "desenvolvedora": "Desenvolvedoras",
+    "categoria": "Categorias",
+    "preco_regional": "Preços regionais",
+    "jogo_categoria": "Relação jogo-categoria",
+    "jogo_desenvolvedora": "Relação jogo-desenvolvedora",
+    "auditoria_jogos": "Auditoria",
+}
+
+CHAVES_RELACIONAIS = {
+    frozenset(("jogo", "publicadora")): (
+        "jogo", "id_publicadora", "publicadora", "id_publicadora",
+    ),
+    frozenset(("jogo", "franquia")): (
+        "jogo", "id_franquia", "franquia", "id_franquia",
+    ),
+    frozenset(("jogo", "preco_regional")): (
+        "jogo", "id_jogo", "preco_regional", "id_jogo",
+    ),
+    frozenset(("jogo", "jogo_categoria")): (
+        "jogo", "id_jogo", "jogo_categoria", "id_jogo",
+    ),
+    frozenset(("jogo", "jogo_desenvolvedora")): (
+        "jogo", "id_jogo", "jogo_desenvolvedora", "id_jogo",
+    ),
+    frozenset(("categoria", "jogo_categoria")): (
+        "jogo_categoria", "id_categoria", "categoria", "id_categoria",
+    ),
+    frozenset(("desenvolvedora", "jogo_desenvolvedora")): (
+        "jogo_desenvolvedora", "id_desenvolvedora",
+        "desenvolvedora", "id_desenvolvedora",
+    ),
+}
+
+TIPOS_JUNCAO = {
+    "inner": "INNER JOIN",
+    "left": "LEFT JOIN",
+    "right": "RIGHT JOIN",
+    "full": "FULL OUTER JOIN",
+    "cross": "CROSS JOIN",
+}
+
+
+def consulta_relacoes(
+    relacao_a: str, relacao_b: str, tipo_juncao: str
+) -> tuple[str, tuple]:
+    if relacao_a not in TABELAS_CONSULTA or relacao_b not in TABELAS_CONSULTA:
+        raise ValueError("Escolha relações disponíveis no catálogo.")
+    if relacao_a == relacao_b:
+        raise ValueError("Escolha duas relações diferentes.")
+    if tipo_juncao not in TIPOS_JUNCAO:
+        raise ValueError("Tipo de junção inválido.")
+
+    juncao = TIPOS_JUNCAO[tipo_juncao]
+    consulta = (
+        "SELECT to_jsonb(a)::text AS relacao_a, to_jsonb(b)::text AS relacao_b "
+        f"FROM {relacao_a} a {juncao} {relacao_b} b"
+    )
+    if tipo_juncao != "cross":
+        chaves = CHAVES_RELACIONAIS.get(frozenset((relacao_a, relacao_b)))
+        if chaves is None:
+            raise ValueError(
+                "Essas relações não possuem uma ligação direta. "
+                "Escolha uma relação de associação ou use CROSS JOIN."
+            )
+        tabela_fk, coluna_fk, tabela_referida, coluna_referida = chaves
+        coluna_a = coluna_fk if relacao_a == tabela_fk else coluna_referida
+        coluna_b = coluna_fk if relacao_b == tabela_fk else coluna_referida
+        consulta += f" ON a.{coluna_a} = b.{coluna_b}"
+    return consulta, ()
+
+
 class ServidorCatalogo(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
+
+    def guess_type(self, path):
+        content_type = super().guess_type(path)
+        if content_type and content_type.startswith("text/") and "charset=" not in content_type:
+            return f"{content_type}; charset=utf-8"
+        return content_type
 
     def log_message(self, formato, *args):
         logging.info("%s - %s", self.address_string(), formato % args)
@@ -169,6 +556,15 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                 parametros = parse_qs(url.query)
                 termo = parametros.get("busca", [""])[0].strip()
                 categoria = parametros.get("categoria", [""])[0]
+                ordenacao = parametros.get("ordem", ["title"])[0]
+                ordenacoes = {
+                    "title": "titulo",
+                    "release_desc": "data_lancamento DESC, titulo",
+                    "price_asc": "preco, titulo",
+                    "price_desc": "preco DESC, titulo",
+                }
+                if ordenacao not in ordenacoes:
+                    raise ValueError("Ordenação inválida.")
                 consulta = """
                     SELECT * FROM vw_catalogo_jogos
                     WHERE (? = '' OR titulo ILIKE ?)
@@ -177,11 +573,12 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                           WHERE jc.id_jogo = vw_catalogo_jogos.id_jogo
                             AND jc.id_categoria = ?
                       ))
-                    ORDER BY titulo
+                    ORDER BY {ordenacao}
                 """
                 categoria_id = inteiro_positivo(categoria, "Categoria") if categoria else 0
                 self.responder_json(200, executar(
-                    consulta, (termo, f"%{termo}%", categoria_id, categoria_id), True
+                    consulta.format(ordenacao=ordenacoes[ordenacao]),
+                    (termo, f"%{termo}%", categoria_id, categoria_id), True
                 ))
                 return
 
@@ -195,6 +592,24 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                 self.responder_json(200, executar(listas[rota], retornar=True))
                 return
 
+            if metodo == "POST" and rota in {
+                "/api/publishers", "/api/franchises", "/api/developers", "/api/categories"
+            }:
+                tipo = rota.rsplit("/", 1)[1]
+                consulta, valores, entidade = validar_entidade(tipo, self.ler_json())
+                id_coluna = {
+                    "publishers": "id_publicadora",
+                    "franchises": "id_franquia",
+                    "developers": "id_desenvolvedora",
+                    "categories": "id_categoria",
+                }[tipo]
+                resultado = executar(consulta, valores, retornar=True)
+                self.responder_json(201, {
+                    id_coluna: resultado[0][id_coluna],
+                    "mensagem": f"{entidade} cadastrada.",
+                })
+                return
+
             if metodo == "GET" and rota == "/api/metrics":
                 resultado = executar("""
                     SELECT COUNT(*) AS total_jogos,
@@ -203,6 +618,51 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                     FROM jogo
                 """, retornar=True)
                 self.responder_json(200, resultado[0])
+                return
+
+            if metodo == "GET" and rota == "/api/advanced/query":
+                parametros = parse_qs(url.query)
+                tipo = parametros.get("tipo", [""])[0]
+                valor = parametros.get("valor", [""])[0]
+                if tipo == "custom-relations":
+                    consulta, valores = consulta_relacoes(
+                        parametros.get("relacao_a", [""])[0],
+                        parametros.get("relacao_b", [""])[0],
+                        parametros.get("juncao", [""])[0],
+                    )
+                else:
+                    consulta, valores = consulta_avancada(tipo, valor)
+                resultado = executar(f"{consulta}\nLIMIT 500", valores, True)
+                colunas = list(resultado[0].keys()) if resultado else []
+                self.responder_json(200, {"colunas": colunas, "linhas": resultado})
+                return
+
+            if metodo == "POST" and rota == "/api/advanced/refresh":
+                executar("CALL pr_atualizar_relatorios()")
+                self.responder_json(200, {"mensagem": "Relatórios materializados atualizados."})
+                return
+
+            if metodo == "POST" and rota == "/api/advanced/regional-price":
+                dados = self.ler_json()
+                id_jogo = inteiro_positivo(dados.get("id_jogo"), "ID do jogo")
+                pais = str(dados.get("pais", "")).strip().upper()
+                moeda = str(dados.get("moeda", "")).strip().upper()
+                try:
+                    preco = Decimal(str(dados.get("preco", "")))
+                except InvalidOperation as erro:
+                    raise ValueError("Preço inválido.") from erro
+                if len(pais) != 2 or not pais.isalpha():
+                    raise ValueError("O país deve usar um código de duas letras.")
+                if len(moeda) != 3 or not moeda.isalpha():
+                    raise ValueError("A moeda deve usar um código de três letras.")
+                if (not preco.is_finite() or preco < 0 or preco > Decimal("99999999.99")
+                        or preco.as_tuple().exponent < -2):
+                    raise ValueError("O preço deve ser não negativo e ter até duas casas decimais.")
+                executar(
+                    "CALL pr_atualizar_preco_regional(?, ?, ?, ?)",
+                    (id_jogo, pais, moeda, preco),
+                )
+                self.responder_json(200, {"mensagem": "Preço regional atualizado."})
                 return
 
             if metodo == "GET" and len(partes) == 3 and partes[:2] == ["api", "games"]:

@@ -1,3 +1,4 @@
+SET client_encoding TO 'UTF8';
 -- Exemplo opcional de DCL. Execute com um usuário autorizado a criar roles.
 SET search_path TO public;
 

@@ -1,3 +1,4 @@
+SET client_encoding TO 'UTF8';
 SET search_path TO public;
 
 CREATE OR REPLACE FUNCTION fn_contar_jogos_publicadora(p_id_publicadora INTEGER)

@@ -1,10 +1,57 @@
 const gameList = document.querySelector("#game-list");
 const searchInput = document.querySelector("#search");
 const categoryFilter = document.querySelector("#category-filter");
+const sortSelect = document.querySelector("#sort-games");
 const dialog = document.querySelector("#game-dialog");
 const form = document.querySelector("#game-form");
+const entityDialog = document.querySelector("#entity-dialog");
+const entityForm = document.querySelector("#entity-form");
+const entityType = document.querySelector("#entity-type");
 const feedback = document.querySelector("#feedback");
+const queryType = document.querySelector("#query-type");
+const queryParameter = document.querySelector("#query-parameter");
+const queryParameterLabel = document.querySelector("#query-parameter-label");
+const queryForm = document.querySelector("#query-form");
+const queryRelationFields = document.querySelector("#query-relation-fields");
+const queryRelationA = document.querySelector("#query-relation-a");
+const queryRelationB = document.querySelector("#query-relation-b");
+const queryJoinType = document.querySelector("#query-join-type");
+const queryHelp = document.querySelector("#query-help");
+const queryResults = document.querySelector("#query-results");
 let games = [];
+
+const relationTables = [
+  ["jogo", "Jogos"],
+  ["publicadora", "Publicadoras"],
+  ["franquia", "Franquias"],
+  ["desenvolvedora", "Desenvolvedoras"],
+  ["categoria", "Categorias"],
+  ["preco_regional", "Preços regionais"],
+  ["jogo_categoria", "Relação jogo-categoria"],
+  ["jogo_desenvolvedora", "Relação jogo-desenvolvedora"],
+  ["auditoria_jogos", "Auditoria"],
+];
+const relatedTables = {
+  jogo: ["publicadora", "franquia", "preco_regional", "jogo_categoria", "jogo_desenvolvedora"],
+  publicadora: ["jogo"],
+  franquia: ["jogo"],
+  desenvolvedora: ["jogo_desenvolvedora"],
+  categoria: ["jogo_categoria"],
+  preco_regional: ["jogo"],
+  jogo_categoria: ["jogo", "categoria"],
+  jogo_desenvolvedora: ["jogo", "desenvolvedora"],
+  auditoria_jogos: [],
+};
+
+const queryParameters = {
+  search: ["Trecho do título", "Ex.: hollow knight"],
+  "price-range": ["Preço mínimo,máximo", "Ex.: 10,100"],
+  "games-with-regional-price": ["Moeda regional", "Ex.: BRL"],
+  "some-regional": ["Moeda para comparar", "Ex.: BRL"],
+  "all-regional": ["Moeda para comparar", "Ex.: BRL"],
+  "function-search": ["Trecho do título (opcional)", "Deixe vazio para listar todos"],
+  "function-publisher-count": ["ID da publicadora", "Ex.: 1"],
+};
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -39,10 +86,17 @@ async function carregarOpcoes() {
     api("/api/developers"),
     api("/api/franchises"),
   ]);
+  const categoriaSelecionada = categoryFilter.value;
+  categoryFilter.replaceChildren(new Option("Todas as categorias", ""));
+  document.querySelector("#categories").replaceChildren();
+  document.querySelector("#publisher").replaceChildren(new Option("Selecione uma publicadora", ""));
+  document.querySelector("#developers").replaceChildren();
+  document.querySelector("#franchise").replaceChildren(new Option("Jogo independente", ""));
   for (const item of categories) {
     adicionarOpcao(categoryFilter, item.id_categoria, item.nome_categoria);
     adicionarOpcao(document.querySelector("#categories"), item.id_categoria, item.nome_categoria);
   }
+  categoryFilter.value = categoriaSelecionada;
   for (const item of publishers) adicionarOpcao(document.querySelector("#publisher"), item.id_publicadora, item.nome);
   for (const item of developers) adicionarOpcao(document.querySelector("#developers"), item.id_desenvolvedora, item.nome);
   for (const item of franchises) adicionarOpcao(document.querySelector("#franchise"), item.id_franquia, item.nome);
@@ -64,9 +118,21 @@ function criarTag(texto) {
   return tag;
 }
 
-function criarCartao(game) {
+function criarCartao(game, index) {
   const card = document.createElement("article");
   card.className = "game-card";
+  const cover = document.createElement("div");
+  cover.className = `cover-art cover-${index % 6}`;
+  const initial = document.createElement("span");
+  initial.className = "cover-initial";
+  initial.textContent = (game.titulo || "?").trim().charAt(0).toUpperCase();
+  const coverLabel = document.createElement("span");
+  coverLabel.className = "cover-label";
+  coverLabel.textContent = game.categorias?.split(",")[0] || "Em destaque";
+  cover.append(initial, coverLabel);
+
+  const body = document.createElement("div");
+  body.className = "card-body";
   const top = document.createElement("div");
   top.className = "card-top";
   const title = document.createElement("h3");
@@ -85,13 +151,14 @@ function criarCartao(game) {
   description.textContent = game.descricao || "Descrição não informada.";
   const tags = document.createElement("div");
   tags.className = "tags";
-  for (const value of (game.categorias || "").split(", ").filter(Boolean).slice(0, 4)) {
+  for (const value of (game.categorias || "").split(", ").filter(Boolean).slice(0, 3)) {
     tags.append(criarTag(value));
   }
 
   const footer = document.createElement("div");
   footer.className = "card-footer";
   const developer = document.createElement("span");
+  developer.className = "card-developer";
   developer.textContent = game.desenvolvedoras || game.franquia || "Jogo independente";
   const actions = document.createElement("div");
   actions.className = "card-actions";
@@ -105,7 +172,8 @@ function criarCartao(game) {
   remove.addEventListener("click", () => excluirJogo(game.id_jogo, game.titulo));
   actions.append(edit, remove);
   footer.append(developer, actions);
-  card.append(top, meta, description, tags, footer);
+  body.append(top, meta, description, tags, footer);
+  card.append(cover, body);
   return card;
 }
 
@@ -119,6 +187,7 @@ async function carregarJogos() {
   const termo = searchInput.value.trim();
   if (termo) query.set("busca", termo);
   if (categoryFilter.value) query.set("categoria", categoryFilter.value);
+  query.set("ordem", sortSelect.value);
   try {
     games = await api(`/api/games?${query}`);
     renderizarJogos();
@@ -140,6 +209,25 @@ function abrirNovoJogo() {
   limparSelecao(document.querySelector("#categories"));
   limparSelecao(document.querySelector("#developers"));
   dialog.showModal();
+}
+
+function atualizarCamposEntidade() {
+  const tipo = entityType.value;
+  document.querySelector("#entity-company-fields").hidden = !["publishers", "developers"].includes(tipo);
+  document.querySelector("#entity-category-field").hidden = tipo !== "categories";
+  document.querySelector("#entity-name").maxLength = {
+    publishers: 100,
+    franchises: 150,
+    developers: 100,
+    categories: 40,
+  }[tipo];
+}
+
+function abrirNovoCadastro() {
+  entityForm.reset();
+  document.querySelector("#entity-form-error").textContent = "";
+  atualizarCamposEntidade();
+  entityDialog.showModal();
 }
 
 async function editarJogo(id) {
@@ -176,6 +264,96 @@ async function excluirJogo(id, titulo) {
   }
 }
 
+function configurarParametroConsulta() {
+  const configuracao = queryParameters[queryType.value];
+  const customRelations = queryType.value === "custom-relations";
+  queryParameterLabel.hidden = !configuracao;
+  queryRelationFields.hidden = !customRelations;
+  queryForm.classList.toggle("custom-relations", customRelations);
+  queryParameter.required = Boolean(configuracao && queryType.value !== "function-search");
+  if (configuracao) {
+    queryParameterLabel.firstChild.textContent = `${configuracao[0]} `;
+    queryParameter.placeholder = configuracao[1];
+  } else {
+    queryParameter.value = "";
+  }
+}
+
+function atualizarOpcoesRelacao() {
+  const principal = queryRelationA.value;
+  const vizinhas = relatedTables[principal];
+  for (const option of queryJoinType.options) {
+    option.disabled = vizinhas.length === 0 && option.value !== "cross";
+  }
+  if (vizinhas.length === 0) queryJoinType.value = "cross";
+  const opcoes = queryJoinType.value === "cross"
+    ? relationTables.filter(([id]) => id !== principal).map(([id]) => id)
+    : vizinhas;
+  const atual = queryRelationB.value;
+  queryRelationB.replaceChildren(...opcoes.map((id) => {
+    const [value, label] = relationTables.find(([table]) => table === id);
+    return new Option(label, value);
+  }));
+  queryRelationB.value = opcoes.includes(atual) ? atual : (opcoes[0] || "");
+}
+
+function formatarCelula(valor) {
+  if (valor === null || valor === undefined || valor === "") return "—";
+  if (typeof valor === "object") return JSON.stringify(valor);
+  return String(valor);
+}
+
+function renderizarConsulta(resultado) {
+  queryResults.replaceChildren();
+  if (!resultado.linhas.length) {
+    queryHelp.textContent = "Consulta concluída; nenhum registro corresponde aos parâmetros.";
+    return;
+  }
+  const table = document.createElement("table");
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const coluna of resultado.colunas) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = coluna.replaceAll("_", " ");
+    headRow.append(cell);
+  }
+  head.append(headRow);
+  const body = document.createElement("tbody");
+  for (const linha of resultado.linhas) {
+    const row = document.createElement("tr");
+    for (const coluna of resultado.colunas) {
+      const cell = document.createElement("td");
+      cell.textContent = formatarCelula(linha[coluna]);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(head, body);
+  queryResults.append(table);
+  queryHelp.textContent = `${resultado.linhas.length} registro(s) retornado(s). O resultado é limitado a 500 linhas.`;
+}
+
+async function executarConsulta() {
+  const query = new URLSearchParams({ tipo: queryType.value });
+  if (queryType.value === "custom-relations") {
+    query.set("relacao_a", queryRelationA.value);
+    query.set("relacao_b", queryRelationB.value);
+    query.set("juncao", queryJoinType.value);
+  } else if (!queryParameterLabel.hidden) {
+    query.set("valor", queryParameter.value);
+  }
+  queryHelp.classList.remove("feedback", "error");
+  queryHelp.textContent = "Executando consulta…";
+  queryResults.replaceChildren();
+  try {
+    renderizarConsulta(await api(`/api/advanced/query?${query}`));
+  } catch (error) {
+    queryHelp.textContent = error.message;
+    queryHelp.classList.add("feedback", "error");
+  }
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = document.querySelector("#game-id").value;
@@ -206,7 +384,75 @@ form.addEventListener("submit", async (event) => {
 document.querySelector("#new-game").addEventListener("click", abrirNovoJogo);
 document.querySelector("#close-dialog").addEventListener("click", () => dialog.close());
 document.querySelector("#cancel-dialog").addEventListener("click", () => dialog.close());
+document.querySelector("#new-entity").addEventListener("click", abrirNovoCadastro);
+document.querySelector("#close-entity-dialog").addEventListener("click", () => entityDialog.close());
+document.querySelector("#cancel-entity-dialog").addEventListener("click", () => entityDialog.close());
+entityType.addEventListener("change", atualizarCamposEntidade);
+entityForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const tipo = entityType.value;
+  const payload = { nome: document.querySelector("#entity-name").value };
+  if (["publishers", "developers"].includes(tipo)) {
+    payload.pais = document.querySelector("#entity-country").value;
+    payload.site = document.querySelector("#entity-site").value;
+  }
+  if (tipo === "categories") {
+    payload.descricao = document.querySelector("#entity-description").value;
+  }
+  try {
+    const result = await api(`/api/${tipo}`, { method: "POST", body: JSON.stringify(payload) });
+    entityDialog.close();
+    entityForm.reset();
+    await carregarOpcoes();
+    mostrarFeedback(result.mensagem);
+  } catch (error) {
+    document.querySelector("#entity-form-error").textContent = error.message;
+  }
+});
 categoryFilter.addEventListener("change", carregarJogos);
+sortSelect.addEventListener("change", carregarJogos);
+queryType.addEventListener("change", configurarParametroConsulta);
+queryRelationA.addEventListener("change", atualizarOpcoesRelacao);
+queryJoinType.addEventListener("change", atualizarOpcoesRelacao);
+document.querySelector("#query-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  executarConsulta();
+});
+document.querySelector("#refresh-reports").addEventListener("click", async (event) => {
+  event.currentTarget.disabled = true;
+  queryHelp.classList.remove("feedback", "error");
+  queryHelp.textContent = "Atualizando visões materializadas…";
+  try {
+    const result = await api("/api/advanced/refresh", { method: "POST" });
+    queryHelp.textContent = result.mensagem;
+  } catch (error) {
+    queryHelp.textContent = error.message;
+    queryHelp.classList.add("feedback", "error");
+  } finally {
+    event.currentTarget.disabled = false;
+  }
+});
+document.querySelector("#regional-price-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  const button = event.currentTarget.querySelector("button");
+  button.disabled = true;
+  queryHelp.classList.remove("feedback", "error");
+  try {
+    const result = await api("/api/advanced/regional-price", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    queryHelp.textContent = result.mensagem;
+    event.currentTarget.reset();
+  } catch (error) {
+    queryHelp.textContent = error.message;
+    queryHelp.classList.add("feedback", "error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
 let temporizador;
 searchInput.addEventListener("input", () => {
   clearTimeout(temporizador);
@@ -216,6 +462,9 @@ searchInput.addEventListener("input", () => {
 async function iniciar() {
   const dot = document.querySelector("#status-dot");
   const statusText = document.querySelector("#status-text");
+  atualizarOpcoesRelacao();
+  configurarParametroConsulta();
+  atualizarCamposEntidade();
   try {
     await api("/api/status");
     dot.classList.add("online");
