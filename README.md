@@ -13,6 +13,23 @@ O documento inicial e o diagrama divergem quanto à franquia: o diagrama marca `
 - PostgreSQL 12 ou superior.
 - Python 3.10 ou superior.
 - Driver ODBC PostgreSQL Unicode instalado e disponível ao sistema.
+- Para subir com Docker Compose: Docker Desktop (ou Docker Engine) com Compose v2.
+
+## Iniciar com Docker Compose
+
+Na raiz do projeto, execute:
+
+```powershell
+docker compose up --build
+```
+
+O Compose cria o PostgreSQL, inicializa o esquema e os dados de exemplo e só então inicia a API. Acesse `http://localhost:8000`; o PostgreSQL fica disponível na porta `5432`. Para encerrar e remover também o volume do banco:
+
+```powershell
+docker compose down -v
+```
+
+Esse comando apaga permanentemente os dados gravados no volume do projeto. Os valores padrão de usuário/senha são apenas para desenvolvimento local; defina `DB_USER` e `DB_PASSWORD` no ambiente ou no arquivo `.env` antes de usar em outro contexto. As portas podem ser ajustadas com `APP_PORT` e `POSTGRES_PORT`.
 
 ## Instalação do banco
 
@@ -22,22 +39,21 @@ Crie o banco uma vez:
 CREATE DATABASE plataforma_jogos;
 ```
 
-Na pasta `PlataformaDeJogos`, force UTF-8 no cliente e execute os scripts na ordem indicada a partir da raiz do projeto:
-
-Nota : Recomendado executar o 08 depois de ja ter utilizado o app para ver-lo sem entradas inicialmente
+Force UTF-8 no cliente e execute os scripts a partir da raiz do projeto. O lote `08` é opcional; execute-o antes de criar as views para que elas já incluam os 24 jogos adicionais. Para começar apenas com a amostra menor, omita esse script.
 
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 psql -U postgres -d plataforma_jogos -f database\01_schema.sql
 psql -U postgres -d plataforma_jogos -f database\02_seed.sql
 psql -U postgres -d plataforma_jogos -f database\03_routines.sql
-psql -U postgres -d plataforma_jogos -f database\04_views.sql
-psql -U postgres -d plataforma_jogos -f database\07_corrigir_codificacao.sql
-
+# Opcional: carga adicional com 24 jogos
 psql -U postgres -d plataforma_jogos -f database\08_jogos_populares_24.sql
+# Opcional: somente para reparar dados legados com codificação incorreta
+psql -U postgres -d plataforma_jogos -f database\07_corrigir_codificacao.sql
+psql -U postgres -d plataforma_jogos -f database\04_views.sql
 ```
 
-O script `07_corrigir_codificacao.sql` repara texto já salvo com a codificação incorreta; ele pode ser executado novamente sem alterar texto já corrigido. O script `08_jogos_populares_24.sql` insere 24 jogos de exemplo e pode ser reexecutado sem duplicar jogos. `database\05_consultas.sql` contém consultas demonstrativas. `database\06_acessos.sql` é opcional e deve ser executado por um usuário com permissão para criar roles. Para atualizar as visões materializadas depois de alterações, execute:
+O script `07_corrigir_codificacao.sql` só é necessário para reparar texto já salvo com a codificação incorreta; ele pode ser executado novamente sem alterar texto já corrigido. O script `08_jogos_populares_24.sql` insere 24 jogos de exemplo e pode ser reexecutado sem duplicar jogos. `database\05_consultas.sql` contém consultas demonstrativas. `database\06_acessos.sql` é opcional e deve ser executado por um usuário com permissão para criar roles. Se inserir jogos depois de criar as views materializadas, atualize-as com:
 
 ```sql
 CALL pr_atualizar_relatorios();
@@ -76,4 +92,9 @@ Acesse `http://127.0.0.1:8000`. Uma porta alternativa pode ser definida com `pyt
 Os endpoints de escrita usam parâmetros preparados e validam os dados antes de persistir. O cadastro/edição do jogo e suas associações são confirmados em uma única transação. Não exponha o servidor diretamente à internet: esta versão acadêmica não implementa autenticação ou autorização.
 
 Na interface, o painel **Laboratório SQL** fica recolhido até ser aberto. Ele usa uma lista permitida de consultas parametrizadas em vez de executar texto SQL digitado livremente. Além dos exemplos existentes, é possível selecionar duas relações ligadas e um tipo de junção; `CROSS JOIN` permite combinar tabelas sem uma chave. O visual usa uma paleta inspirada em Catppuccin Mocha e uma organização de loja/biblioteca de jogos.
+
+## Documentação do projeto
+
+- [Manual de funcionamento](docs/MANUAL.md): arquitetura, inicialização, estrutura, API, interface e banco.
+- [Mapa de comandos SQL](docs/MAPA_SQL.md): localização por arquivo/linha, finalidade geral e uso neste projeto.
 

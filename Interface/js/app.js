@@ -45,6 +45,7 @@ const relatedTables = {
 
 const queryParameters = {
   search: ["Trecho do título", "Ex.: hollow knight"],
+  "search-like": ["Trecho do título (LIKE diferencia maiúsculas)", "Ex.: Hollow Knight"],
   "price-range": ["Preço mínimo,máximo", "Ex.: 10,100"],
   "games-with-regional-price": ["Moeda regional", "Ex.: BRL"],
   "some-regional": ["Moeda para comparar", "Ex.: BRL"],

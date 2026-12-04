@@ -362,14 +362,15 @@ def consulta_avancada(tipo: str, valor: str = "") -> tuple[str, tuple]:
         ),
     }
 
-    if tipo == "search":
+    if tipo in {"search", "search-like"}:
+        operador = "ILIKE" if tipo == "search" else "LIKE"
         return (
             """
             SELECT id_jogo, titulo, preco, data_lancamento, publicadora
             FROM vw_catalogo_jogos
-            WHERE titulo ILIKE ?
+            WHERE titulo {operador} ?
             ORDER BY titulo
-            """, (f"%{valor.strip()}%",),
+            """.format(operador=operador), (f"%{valor.strip()}%",),
         )
     if tipo == "price-range":
         try:
@@ -781,9 +782,9 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
         self.end_headers()
 
 
-def iniciar_servidor(porta: int = 8000):
-    servidor = ThreadingHTTPServer(("127.0.0.1", porta), ServidorCatalogo)
-    logging.info("Interface disponível em http://127.0.0.1:%s", porta)
+def iniciar_servidor(porta: int = 8000, host: str = "127.0.0.1"):
+    servidor = ThreadingHTTPServer((host, porta), ServidorCatalogo)
+    logging.info("Interface disponível em http://%s:%s", host, porta)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
@@ -796,6 +797,7 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Catálogo digital de jogos")
+    parser.add_argument("--host", default=os.getenv("HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
     argumentos = parser.parse_args()
-    iniciar_servidor(argumentos.port)
+    iniciar_servidor(argumentos.port, argumentos.host)

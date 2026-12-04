@@ -48,10 +48,11 @@ class ValidarJogoTests(unittest.TestCase):
 class ConsultaAvancadaTests(unittest.TestCase):
     def test_search_uses_a_parameter_instead_of_interpolating_user_input(self):
         termo = "' OR 1=1 --"
-        sql, parametros = consulta_avancada("search", termo)
-
-        self.assertIn("ILIKE ?", sql)
-        self.assertEqual(parametros, (f"%{termo}%",))
+        for tipo, operador in (("search", "ILIKE"), ("search-like", "LIKE")):
+            with self.subTest(tipo=tipo):
+                sql, parametros = consulta_avancada(tipo, termo)
+                self.assertIn(f"{operador} ?", sql)
+                self.assertEqual(parametros, (f"%{termo}%",))
 
     def test_price_range_and_quantified_subqueries(self):
         sql, parametros = consulta_avancada("price-range", "10.50,200")
