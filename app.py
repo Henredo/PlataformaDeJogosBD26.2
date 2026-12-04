@@ -173,6 +173,65 @@ def validar_entidade(tipo: str, dados: dict) -> tuple[str, tuple, str]:
     raise ValueError("Tipo de cadastro inválido.")
 
 
+def validar_preco_regional(dados: dict, id_jogo=None) -> tuple[int, str, str, Decimal]:
+    """Valida jogo, país (2 letras), moeda (3 letras) e preço de um preço regional."""
+    id_jogo = inteiro_positivo(id_jogo if id_jogo is not None else dados.get("id_jogo"), "ID do jogo")
+    pais = str(dados.get("pais", "")).strip().upper()
+    moeda = str(dados.get("moeda", "")).strip().upper()
+    try:
+        preco = Decimal(str(dados.get("preco", "")))
+    except InvalidOperation as erro:
+        raise ValueError("Preço inválido.") from erro
+    if len(pais) != 2 or not pais.isalpha():
+        raise ValueError("O país deve usar um código de duas letras.")
+    if len(moeda) != 3 or not moeda.isalpha():
+        raise ValueError("A moeda deve usar um código de três letras.")
+    if (not preco.is_finite() or preco < 0 or preco > Decimal("99999999.99")
+            or preco.as_tuple().exponent < -2):
+        raise ValueError("O preço deve ser não negativo e ter até duas casas decimais.")
+    return id_jogo, pais, moeda, preco
+
+
+ENTIDADES = {
+    # tipo da rota: (tabela, coluna de ID, colunas editáveis na ordem do INSERT, rótulo)
+    "publishers": ("publicadora", "id_publicadora", ("nome", "pais", "site"), "Publicadora"),
+    "franchises": ("franquia", "id_franquia", ("nome",), "Franquia"),
+    "developers": ("desenvolvedora", "id_desenvolvedora", ("nome", "pais", "site"), "Desenvolvedora"),
+    "categories": ("categoria", "id_categoria", ("nome_categoria", "descricao"), "Categoria"),
+}
+
+CONSULTAS_LISTA_ENTIDADES = {
+    "publishers": "SELECT id_publicadora, nome, pais, site FROM publicadora ORDER BY nome",
+    "franchises": "SELECT id_franquia, nome FROM franquia ORDER BY nome",
+    "developers": "SELECT id_desenvolvedora, nome, pais, site FROM desenvolvedora ORDER BY nome",
+    "categories": "SELECT id_categoria, nome_categoria, descricao FROM categoria ORDER BY nome_categoria",
+}
+
+
+def consulta_atualizacao_entidade(tipo: str, id_entidade: int, dados: dict) -> tuple[str, tuple, str]:
+    """Valida os dados e monta o UPDATE parametrizado de uma referência do catálogo."""
+    _, valores, rotulo = validar_entidade(tipo, dados)
+    tabela, coluna_id, colunas, _ = ENTIDADES[tipo]
+    atribuicoes = ", ".join(f"{coluna} = ?" for coluna in colunas)
+    return (
+        f"UPDATE {tabela} SET {atribuicoes} WHERE {coluna_id} = ? RETURNING {coluna_id}",
+        valores + (id_entidade,),
+        rotulo,
+    )
+
+
+def consulta_exclusao_entidade(tipo: str, id_entidade: int) -> tuple[str, tuple, str]:
+    """Monta o DELETE parametrizado de uma referência do catálogo."""
+    if tipo not in ENTIDADES:
+        raise ValueError("Tipo de cadastro inválido.")
+    tabela, coluna_id, _, rotulo = ENTIDADES[tipo]
+    return (
+        f"DELETE FROM {tabela} WHERE {coluna_id} = ? RETURNING {coluna_id}",
+        (id_entidade,),
+        rotulo,
+    )
+
+
 def consulta_avancada(tipo: str, valor: str = "") -> tuple[str, tuple]:
     consultas = {
         "distinct-currencies": (
@@ -495,6 +554,54 @@ def consulta_relacoes(
     return consulta, ()
 
 
+def salvar_jogo_no_banco(id_jogo, dados):
+    """Insere (id_jogo=None) ou atualiza um jogo e suas associações em uma única transação."""
+    (titulo, preco, lancamento, descricao, classificacao, publicadora, franquia,
+     categorias, desenvolvedoras) = dados
+    conexao = conectar()
+    cursor = conexao.cursor()
+    try:
+        if id_jogo is None:
+            cursor.execute("""
+                INSERT INTO jogo (titulo, preco, data_lancamento, descricao, classificacao,
+                                  id_publicadora, id_franquia)
+                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id_jogo
+            """, (titulo, preco, lancamento, descricao, classificacao, publicadora, franquia))
+            id_salvo = cursor.fetchone()[0]
+        else:
+            cursor.execute("""
+                UPDATE jogo SET titulo = ?, preco = ?, data_lancamento = ?, descricao = ?,
+                                classificacao = ?, id_publicadora = ?, id_franquia = ?
+                WHERE id_jogo = ? RETURNING id_jogo
+            """, (titulo, preco, lancamento, descricao, classificacao, publicadora,
+                  franquia, id_jogo))
+            linha = cursor.fetchone()
+            if linha is None:
+                conexao.rollback()
+                return None
+            id_salvo = linha[0]
+            cursor.execute("DELETE FROM jogo_categoria WHERE id_jogo = ?", (id_salvo,))
+            cursor.execute("DELETE FROM jogo_desenvolvedora WHERE id_jogo = ?", (id_salvo,))
+        if categorias:
+            cursor.executemany(
+                "INSERT INTO jogo_categoria (id_jogo, id_categoria) VALUES (?, ?)",
+                [(id_salvo, item) for item in categorias],
+            )
+        if desenvolvedoras:
+            cursor.executemany(
+                "INSERT INTO jogo_desenvolvedora (id_jogo, id_desenvolvedora) VALUES (?, ?)",
+                [(id_salvo, item) for item in desenvolvedoras],
+            )
+        conexao.commit()
+        return id_salvo
+    except Exception:
+        conexao.rollback()
+        raise
+    finally:
+        cursor.close()
+        conexao.close()
+
+
 class ServidorCatalogo(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
@@ -582,12 +689,7 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                 ))
                 return
 
-            listas = {
-                "/api/categories": "SELECT id_categoria, nome_categoria FROM categoria ORDER BY nome_categoria",
-                "/api/publishers": "SELECT id_publicadora, nome FROM publicadora ORDER BY nome",
-                "/api/developers": "SELECT id_desenvolvedora, nome FROM desenvolvedora ORDER BY nome",
-                "/api/franchises": "SELECT id_franquia, nome FROM franquia ORDER BY nome",
-            }
+            listas = {f"/api/{tipo}": sql for tipo, sql in CONSULTAS_LISTA_ENTIDADES.items()}
             if metodo == "GET" and rota in listas:
                 self.responder_json(200, executar(listas[rota], retornar=True))
                 return
@@ -608,6 +710,38 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                     id_coluna: resultado[0][id_coluna],
                     "mensagem": f"{entidade} cadastrada.",
                 })
+                return
+
+            if (metodo in {"PUT", "DELETE"} and len(partes) == 3
+                    and partes[0] == "api" and partes[1] in ENTIDADES):
+                tipo = partes[1]
+                id_entidade = inteiro_positivo(partes[2], "ID do cadastro")
+                if metodo == "PUT":
+                    consulta, valores, rotulo = consulta_atualizacao_entidade(
+                        tipo, id_entidade, self.ler_json()
+                    )
+                    try:
+                        resultado = executar(consulta, valores, retornar=True)
+                    except pyodbc.IntegrityError:
+                        self.responder_json(409, {
+                            "erro": "Já existe um cadastro com esse nome ou os dados violam uma restrição."
+                        })
+                        return
+                    mensagem = f"{rotulo} atualizada."
+                else:
+                    consulta, valores, rotulo = consulta_exclusao_entidade(tipo, id_entidade)
+                    try:
+                        resultado = executar(consulta, valores, retornar=True)
+                    except pyodbc.IntegrityError:
+                        self.responder_json(409, {
+                            "erro": "Não é possível excluir: ainda há jogos vinculados a este cadastro."
+                        })
+                        return
+                    mensagem = f"{rotulo} excluída."
+                if not resultado:
+                    self.responder_json(404, {"erro": f"{rotulo} não encontrada."})
+                else:
+                    self.responder_json(200, {"mensagem": mensagem})
                 return
 
             if metodo == "GET" and rota == "/api/metrics":
@@ -643,27 +777,44 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
                 return
 
             if metodo == "POST" and rota == "/api/advanced/regional-price":
-                dados = self.ler_json()
-                id_jogo = inteiro_positivo(dados.get("id_jogo"), "ID do jogo")
-                pais = str(dados.get("pais", "")).strip().upper()
-                moeda = str(dados.get("moeda", "")).strip().upper()
+                id_jogo, pais, moeda, preco = validar_preco_regional(self.ler_json())
                 try:
-                    preco = Decimal(str(dados.get("preco", "")))
-                except InvalidOperation as erro:
-                    raise ValueError("Preço inválido.") from erro
-                if len(pais) != 2 or not pais.isalpha():
-                    raise ValueError("O país deve usar um código de duas letras.")
-                if len(moeda) != 3 or not moeda.isalpha():
-                    raise ValueError("A moeda deve usar um código de três letras.")
-                if (not preco.is_finite() or preco < 0 or preco > Decimal("99999999.99")
-                        or preco.as_tuple().exponent < -2):
-                    raise ValueError("O preço deve ser não negativo e ter até duas casas decimais.")
-                executar(
-                    "CALL pr_atualizar_preco_regional(?, ?, ?, ?)",
-                    (id_jogo, pais, moeda, preco),
-                )
+                    executar(
+                        "CALL pr_atualizar_preco_regional(?, ?, ?, ?)",
+                        (id_jogo, pais, moeda, preco),
+                    )
+                except pyodbc.IntegrityError:
+                    self.responder_json(404, {"erro": "Jogo não encontrado."})
+                    return
                 self.responder_json(200, {"mensagem": "Preço regional atualizado."})
                 return
+
+            if (len(partes) >= 4 and partes[:2] == ["api", "games"]
+                    and partes[3] == "regional-prices"):
+                id_jogo = inteiro_positivo(partes[2], "ID do jogo")
+                if metodo == "GET" and len(partes) == 4:
+                    if not executar("SELECT 1 FROM jogo WHERE id_jogo = ?", (id_jogo,), True):
+                        self.responder_json(404, {"erro": "Jogo não encontrado."})
+                        return
+                    self.responder_json(200, executar(
+                        "SELECT pais, moeda, preco FROM preco_regional "
+                        "WHERE id_jogo = ? ORDER BY pais", (id_jogo,), True,
+                    ))
+                    return
+                if metodo == "DELETE" and len(partes) == 5:
+                    pais = partes[4].strip().upper()
+                    if len(pais) != 2 or not pais.isalpha():
+                        raise ValueError("O país deve usar um código de duas letras.")
+                    apagado = executar(
+                        "DELETE FROM preco_regional WHERE id_jogo = ? AND pais = ? RETURNING pais",
+                        (id_jogo, pais), True,
+                    )
+                    if not apagado:
+                        self.responder_json(404, {"erro": "Preço regional não encontrado."})
+                    else:
+                        self.responder_json(200, {"mensagem": "Preço regional excluído."})
+                    return
+
 
             if metodo == "GET" and len(partes) == 3 and partes[:2] == ["api", "games"]:
                 id_jogo = inteiro_positivo(partes[2], "ID do jogo")
@@ -715,50 +866,7 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
             self.tratar_erro(erro)
 
     def salvar_jogo(self, id_jogo, dados):
-        (titulo, preco, lancamento, descricao, classificacao, publicadora, franquia,
-         categorias, desenvolvedoras) = dados
-        conexao = conectar()
-        cursor = conexao.cursor()
-        try:
-            if id_jogo is None:
-                cursor.execute("""
-                    INSERT INTO jogo (titulo, preco, data_lancamento, descricao, classificacao,
-                                      id_publicadora, id_franquia)
-                    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id_jogo
-                """, (titulo, preco, lancamento, descricao, classificacao, publicadora, franquia))
-                id_salvo = cursor.fetchone()[0]
-            else:
-                cursor.execute("""
-                    UPDATE jogo SET titulo = ?, preco = ?, data_lancamento = ?, descricao = ?,
-                                    classificacao = ?, id_publicadora = ?, id_franquia = ?
-                    WHERE id_jogo = ? RETURNING id_jogo
-                """, (titulo, preco, lancamento, descricao, classificacao, publicadora,
-                      franquia, id_jogo))
-                linha = cursor.fetchone()
-                if linha is None:
-                    conexao.rollback()
-                    return None
-                id_salvo = linha[0]
-                cursor.execute("DELETE FROM jogo_categoria WHERE id_jogo = ?", (id_salvo,))
-                cursor.execute("DELETE FROM jogo_desenvolvedora WHERE id_jogo = ?", (id_salvo,))
-            if categorias:
-                cursor.executemany(
-                    "INSERT INTO jogo_categoria (id_jogo, id_categoria) VALUES (?, ?)",
-                    [(id_salvo, item) for item in categorias],
-                )
-            if desenvolvedoras:
-                cursor.executemany(
-                    "INSERT INTO jogo_desenvolvedora (id_jogo, id_desenvolvedora) VALUES (?, ?)",
-                    [(id_salvo, item) for item in desenvolvedoras],
-                )
-            conexao.commit()
-            return id_salvo
-        except Exception:
-            conexao.rollback()
-            raise
-        finally:
-            cursor.close()
-            conexao.close()
+        return salvar_jogo_no_banco(id_jogo, dados)
 
     def do_GET(self):
         if self.path.startswith("/api/"):
@@ -781,9 +889,10 @@ class ServidorCatalogo(SimpleHTTPRequestHandler):
         self.end_headers()
 
 
-def iniciar_servidor(porta: int = 8000):
-    servidor = ThreadingHTTPServer(("127.0.0.1", porta), ServidorCatalogo)
-    logging.info("Interface disponível em http://127.0.0.1:%s", porta)
+def iniciar_servidor(porta: int = 8000, host: str | None = None):
+    host = host or os.getenv("APP_HOST", "127.0.0.1")
+    servidor = ThreadingHTTPServer((host, porta), ServidorCatalogo)
+    logging.info("Interface disponível em http://%s:%s", host, porta)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:
@@ -797,5 +906,6 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Catálogo digital de jogos")
     parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
+    parser.add_argument("--host", default=os.getenv("APP_HOST", "127.0.0.1"))
     argumentos = parser.parse_args()
-    iniciar_servidor(argumentos.port)
+    iniciar_servidor(argumentos.port, argumentos.host)

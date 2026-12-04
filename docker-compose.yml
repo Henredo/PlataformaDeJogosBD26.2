@@ -1,0 +1,43 @@
+# Sobe PostgreSQL + aplicação web.
+#   docker compose up --build        -> http://127.0.0.1:8000
+#   docker compose down -v           -> remove containers e dados
+# Os scripts 01, 02, 03, 04 e 07 rodam automaticamente na primeira criação do volume.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: plataforma_jogos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres_local}
+      PGCLIENTENCODING: UTF8
+    volumes:
+      - dados_pg:/var/lib/postgresql/data
+      - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./database/03_routines.sql:/docker-entrypoint-initdb.d/03_routines.sql:ro
+      - ./database/04_views.sql:/docker-entrypoint-initdb.d/04_views.sql:ro
+      - ./database/07_corrigir_codificacao.sql:/docker-entrypoint-initdb.d/07_corrigir_codificacao.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d plataforma_jogos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_DRIVER: PostgreSQL Unicode
+      DB_SERVER: db
+      DB_PORT: "5432"
+      DB_DATABASE: plataforma_jogos
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-postgres_local}
+      APP_HOST: 0.0.0.0
+    ports:
+      - "8000:8000"
+
+volumes:
+  dados_pg:
