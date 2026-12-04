@@ -93,8 +93,3 @@ Os endpoints de escrita usam parâmetros preparados e validam os dados antes de 
 
 Na interface, o painel **Laboratório SQL** fica recolhido até ser aberto. Ele usa uma lista permitida de consultas parametrizadas em vez de executar texto SQL digitado livremente. Além dos exemplos existentes, é possível selecionar duas relações ligadas e um tipo de junção; `CROSS JOIN` permite combinar tabelas sem uma chave. O visual usa uma paleta inspirada em Catppuccin Mocha e uma organização de loja/biblioteca de jogos.
 
-## Documentação do projeto
-
-- [Manual de funcionamento](docs/MANUAL.md): arquitetura, inicialização, estrutura, API, interface e banco.
-- [Mapa de comandos SQL](docs/MAPA_SQL.md): localização por arquivo/linha, finalidade geral e uso neste projeto.
-
