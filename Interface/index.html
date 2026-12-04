@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Catálogo digital de jogos com busca e gerenciamento.">
+  <title>Checkpoint | Catálogo de jogos</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script src="/js/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Checkpoint, início"><span class="brand-mark">C</span><span>checkpoint</span></a>
+    <nav class="main-nav" aria-label="Navegação principal">
+      <a class="nav-link" href="#catalog-title">Loja</a>
+      <a class="nav-link active" href="#catalog-title">Biblioteca</a>
+      <a class="nav-link" href="#advanced-title">Explorar</a>
+    </nav>
+    <span class="status"><i id="status-dot"></i><span id="status-text">Conectando...</span></span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy-block">
+        <p class="eyebrow">PLATAFORMA DE JOGOS · CATÁLOGO DIGITAL</p>
+        <h1>Encontre seu<br>próximo <span>universo.</span></h1>
+        <p class="hero-copy">Uma biblioteca para descobrir, acompanhar e organizar seus jogos favoritos.</p>
+        <a class="button button-primary hero-cta" href="#catalog-title">Explorar catálogo <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-orbit orbit-one"></div>
+        <div class="hero-orbit orbit-two"></div>
+        <div class="hero-game-mark">▶</div>
+        <div class="hero-art-caption"><span>SEU PRÓXIMO JOGO</span><strong>Está a um clique.</strong></div>
+      </div>
+      <div class="stats" aria-live="polite">
+        <div><strong id="total-games">—</strong><span>jogos disponíveis</span></div>
+        <div><strong id="average-price">—</strong><span>preço médio</span></div>
+        <div><strong id="total-publishers">—</strong><span>publicadoras</span></div>
+      </div>
+    </section>
+
+    <section class="catalog" aria-labelledby="catalog-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">DESCUBRA ALGO NOVO</p><h2 id="catalog-title">Jogos em destaque</h2></div>
+        <div class="catalog-actions">
+          <button class="button button-secondary" id="new-entity" type="button">Gerenciar cadastros</button>
+          <button class="button button-primary" id="new-game" type="button"><span aria-hidden="true">＋</span> Cadastrar jogo</button>
+        </div>
+      </div>
+      <div class="filters">
+        <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Buscar jogos..." autocomplete="off"></label>
+        <label class="visually-hidden" for="category-filter">Categoria</label>
+        <select id="category-filter" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select>
+        <label class="visually-hidden" for="sort-games">Ordenar jogos</label>
+        <select id="sort-games" aria-label="Ordenar jogos">
+          <option value="title">Título: A a Z</option>
+          <option value="release_desc">Lançamentos recentes</option>
+          <option value="price_asc">Menor preço</option>
+          <option value="price_desc">Maior preço</option>
+        </select>
+      </div>
+      <p id="feedback" class="feedback" role="status"></p>
+      <div id="game-list" class="game-grid" aria-live="polite"></div>
+      <p id="empty-state" class="empty-state" hidden>Nenhum jogo encontrado. Tente outra busca.</p>
+    </section>
+
+    <details class="advanced-panel">
+      <summary>
+        <span class="advanced-icon" aria-hidden="true">⌘</span>
+        <span class="advanced-summary-text"><strong id="advanced-title">Laboratório SQL</strong><small>Consultas, relatórios e operações avançadas</small></span>
+        <span class="advanced-toggle">Abrir ferramentas <span aria-hidden="true">⌄</span></span>
+      </summary>
+      <div class="advanced-content">
+        <div class="advanced-intro">
+          <div><p class="eyebrow">SQL PLAYGROUND</p><h2>Explore os dados</h2></div>
+          <p>Use consultas pré-configuradas ou monte uma junção escolhendo as relações. Os dados e tipos de junção são validados; SQL arbitrário não é executado.</p>
+        </div>
+        <form id="query-form" class="query-form">
+          <label class="query-type-field">Tipo de consulta
+            <select id="query-type">
+              <optgroup label="Consultas e filtros">
+                <option value="search">Busca textual (ILIKE)</option>
+                <option value="price-range">Jogos em faixa de preço (BETWEEN)</option>
+                <option value="distinct-currencies">Moedas distintas (DISTINCT)</option>
+                <option value="games-with-regional-price">Jogos com preço regional (EXISTS)</option>
+                <option value="games-without-category">Jogos sem categoria (NOT EXISTS)</option>
+                <option value="above-average">Preço acima da média (subconsulta)</option>
+                <option value="some-regional">Comparação SOME / ANY</option>
+                <option value="all-regional">Comparação ALL</option>
+              </optgroup>
+              <optgroup label="Junções e conjuntos">
+                <option value="custom-relations">Montar junção · escolher relações e tipo</option>
+                <option value="join-inner">INNER JOIN · jogos e publicadoras</option>
+                <option value="join-left">LEFT JOIN · franquias opcionais</option>
+                <option value="join-right">RIGHT JOIN · publicadoras sem jogos</option>
+                <option value="join-full">FULL OUTER JOIN · publicadoras e jogos</option>
+                <option value="join-natural">NATURAL JOIN · associação jogo-categoria</option>
+                <option value="join-cross">CROSS JOIN · produto cartesiano</option>
+                <option value="set-union">UNION · publicadoras e desenvolvedoras</option>
+                <option value="set-union-all">UNION ALL · preservar duplicados</option>
+                <option value="set-intersect">INTERSECT · nomes compartilhados</option>
+                <option value="set-except">EXCEPT · diferenças entre conjuntos</option>
+              </optgroup>
+              <optgroup label="Agregação e análise">
+                <option value="stats-categories">Agregações por categoria (GROUP BY / HAVING)</option>
+                <option value="stats-currencies">Estatísticas de preços por moeda</option>
+                <option value="stats-rollup">ROLLUP · subtotais por moeda e país</option>
+                <option value="stats-cube">CUBE · combinações de agregação</option>
+                <option value="case-prices">CASE · classificação de preços</option>
+                <option value="cte-publishers">CTE · resumo por publicadora</option>
+                <option value="window-prices">Ranking e média móvel (window functions)</option>
+                <option value="recursive-years">Lançamentos por ano (CTE recursiva)</option>
+                <option value="view-catalog">View · catálogo completo</option>
+                <option value="view-regional">View · preços regionais</option>
+                <option value="view-categories">View · resumo de categorias</option>
+                <option value="materialized-catalog">Materialized view · resumo do catálogo</option>
+                <option value="materialized-categories">Materialized view · jogos por categoria</option>
+                <option value="audit-log">Trigger · auditoria de exclusões</option>
+                <option value="metadata-indexes">Metadados · índices do catálogo</option>
+              </optgroup>
+              <optgroup label="Funções armazenadas">
+                <option value="function-search">Table function · listar jogos</option>
+                <option value="function-publisher-count">Function · contar jogos por publicadora</option>
+              </optgroup>
+            </select>
+          </label>
+          <div id="query-relation-fields" class="query-relation-fields" hidden>
+            <label>Relação principal
+              <select id="query-relation-a">
+                <option value="jogo">Jogos</option>
+                <option value="publicadora">Publicadoras</option>
+                <option value="franquia">Franquias</option>
+                <option value="desenvolvedora">Desenvolvedoras</option>
+                <option value="categoria">Categorias</option>
+                <option value="preco_regional">Preços regionais</option>
+                <option value="jogo_categoria">Relação jogo-categoria</option>
+                <option value="jogo_desenvolvedora">Relação jogo-desenvolvedora</option>
+                <option value="auditoria_jogos">Auditoria</option>
+              </select>
+            </label>
+            <label>Relação relacionada
+              <select id="query-relation-b">
+                <option value="publicadora">Publicadoras</option>
+              </select>
+            </label>
+            <label>Tipo de junção
+              <select id="query-join-type">
+                <option value="inner">INNER JOIN</option>
+                <option value="left">LEFT JOIN</option>
+                <option value="right">RIGHT JOIN</option>
+                <option value="full">FULL OUTER JOIN</option>
+                <option value="cross">CROSS JOIN · sem condição</option>
+              </select>
+            </label>
+            <p class="query-relation-hint">Para junções com condição, escolha relações ligadas no esquema; use as tabelas associativas quando necessário. CROSS JOIN combina relações sem uma chave.</p>
+          </div>
+          <label id="query-parameter-label" class="query-parameter-field" for="query-parameter">Parâmetro
+            <input id="query-parameter" type="text" placeholder="Opcional">
+          </label>
+          <button class="button button-primary query-submit" type="submit">Executar consulta <span aria-hidden="true">→</span></button>
+        </form>
+        <p id="query-help" class="query-help">Escolha uma consulta e execute para visualizar os resultados.</p>
+        <div id="query-results" class="query-results" aria-live="polite"></div>
+
+        <details class="procedure-panel">
+          <summary>Procedures e atualização de relatórios <span aria-hidden="true">⌄</span></summary>
+          <div class="procedure-content">
+            <div class="procedure-action">
+              <div><strong>Atualizar relatórios materializados</strong><p>Recalcula os resumos armazenados do catálogo e das categorias.</p></div>
+              <button id="refresh-reports" class="button button-secondary" type="button">Executar procedure</button>
+            </div>
+            <form id="regional-price-form" class="regional-form">
+              <div><strong>Atualizar preço regional</strong><p>Usa a procedure com UPSERT para criar ou atualizar o preço por país.</p></div>
+              <label>ID do jogo<input name="id_jogo" type="number" min="1" required></label>
+              <label>País<input name="pais" maxlength="2" placeholder="BR" required></label>
+              <label>Moeda<input name="moeda" maxlength="3" placeholder="BRL" required></label>
+              <label>Preço<input name="preco" type="number" min="0" step="0.01" required></label>
+              <button class="button button-primary" type="submit">Salvar preço</button>
+            </form>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="game-dialog" aria-labelledby="dialog-title">
+    <form id="game-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">GERENCIAR CATÁLOGO</p><h2 id="dialog-title">Cadastrar jogo</h2></div>
+        <button class="icon-button" id="close-dialog" type="button" aria-label="Fechar">×</button>
+      </div>
+      <input id="game-id" type="hidden">
+      <div class="form-grid">
+        <label class="wide">Título <span>*</span><input id="title" name="titulo" maxlength="150" required></label>
+        <label>Preço (R$) <span>*</span><input id="price" name="preco" type="number" min="0" step="0.01" required></label>
+        <label>Lançamento <span>*</span><input id="release-date" name="data_lancamento" type="date" required></label>
+        <label>Publicadora <span>*</span><select id="publisher" name="id_publicadora" required></select></label>
+        <label>Franquia<select id="franchise" name="id_franquia"><option value="">Jogo independente</option></select></label>
+        <label>Classificação<input id="rating" name="classificacao" maxlength="10" placeholder="Ex.: 12"></label>
+        <label>Categorias<select id="categories" name="categorias" multiple size="4"></select><small>Use Ctrl/Cmd para selecionar várias.</small></label>
+        <label>Desenvolvedoras<select id="developers" name="desenvolvedoras" multiple size="4"></select><small>Use Ctrl/Cmd para selecionar várias.</small></label>
+        <label class="wide">Descrição<textarea id="description" name="descricao" rows="3"></textarea></label>
+      </div>
+      <p id="form-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button button-secondary" id="cancel-dialog" type="button">Cancelar</button><button class="button button-primary" type="submit">Salvar jogo</button></div>
+    </form>
+  </dialog>
+  <dialog id="entity-dialog" aria-labelledby="entity-dialog-title">
+    <form id="entity-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">DADOS DO CATÁLOGO</p><h2 id="entity-dialog-title">Novo cadastro</h2></div>
+        <button class="icon-button" id="close-entity-dialog" type="button" aria-label="Fechar">×</button>
+      </div>
+      <div class="form-grid">
+        <label class="wide">Tipo de cadastro
+          <select id="entity-type" name="tipo">
+            <option value="publishers">Publicadora</option>
+            <option value="franchises">Franquia</option>
+            <option value="developers">Desenvolvedora</option>
+            <option value="categories">Categoria</option>
+          </select>
+        </label>
+        <label class="wide">Nome <span>*</span><input id="entity-name" name="nome" maxlength="150" required></label>
+        <div id="entity-company-fields" class="form-grid wide">
+          <label>País<input id="entity-country" name="pais" maxlength="50" placeholder="País de origem"></label>
+          <label>Site<input id="entity-site" name="site" type="url" maxlength="150" placeholder="https://"></label>
+        </div>
+        <label id="entity-category-field" class="wide" hidden>Descrição
+          <textarea id="entity-description" name="descricao" rows="3" maxlength="2000"></textarea>
+        </label>
+      </div>
+      <p id="entity-form-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" id="cancel-entity-dialog" type="button">Cancelar</button>
+        <button class="button button-primary" type="submit">Salvar cadastro</button>
+      </div>
+    </form>
+  </dialog>
+  <footer><span>CHECKPOINT</span><span>Catálogo de jogos · Projeto acadêmico</span><span>Feito para quem joga.</span></footer>
+</body>
+</html>
